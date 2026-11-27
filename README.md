@@ -34,6 +34,9 @@
 
 <!-- AFDIAN-ACTION:START -->
 
+<a href="https://afdian.com/u/8378f91cb7ed11ecbae652540025c377">
+    <img src="https://pic1.afdiancdn.com/default/avatar/avatar-blue.png?imageView2/1/w/120/h/120" width="40" height="40" alt="摆烂咸鱼开发者" title="摆烂咸鱼开发者"/>
+</a>
 <a href="https://afdian.com/u/41cb933ef7ff11f0a9a952540025c377">
     <img src="https://pic1.afdiancdn.com/default/avatar/avatar-purple.png?imageView2/1/?imageView2/1/w/120/h/120" width="40" height="40" alt="爱发电用户_41cb9" title="爱发电用户_41cb9"/>
 </a>
@@ -65,6 +68,10 @@
 <details>
   <summary>点我 打开/关闭 赞助者列表</summary>
 
+<a href="https://afdian.com/u/8378f91cb7ed11ecbae652540025c377">
+摆烂咸鱼开发者
+</a>
+<span>( 1 次赞助, 共 ￥30 ) 留言: 非常感谢作者的项目和...</span><br>
 <a href="https://afdian.com/u/41cb933ef7ff11f0a9a952540025c377">
 爱发电用户_41cb9
 </a>
