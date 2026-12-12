@@ -10,6 +10,7 @@ import { getMacCloseAction, setMacCloseAction, getTrayNotificationShown, setTray
 import * as fnConfig from '../modules/fn_config/config';
 import * as log from '../modules/logger';
 import { getMainWindow } from './common/mainwin';
+import { installPlayerRouteGuard } from './common/playerRouteGuard';
 import { isTrusted, showCertificateTrustDialog } from '../modules/cert_trust';
 import { startProxyProcess, shutdownProxyProcess } from './common/proxy';
 
@@ -73,6 +74,9 @@ if (!gotTheLock) {
 
             // 注册所有插件
             registerAllPlugins();
+
+            // 注入播放器路由守卫，使 MPV 接管不再依赖播放按钮的 DOM 结构
+            installPlayerRouteGuard(mainWindow);
 
             // 创建系统托盘
             await createTray(mainWindow);

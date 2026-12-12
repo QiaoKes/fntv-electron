@@ -1,3 +1,5 @@
+import { PLAYER_ROUTE_SEGMENT } from '../../modules/playback/playerRoute';
+
 const GUID_PATTERN = /^(?:[a-z][a-z0-9]*_)?[a-f0-9]{32}$/i;
 const UUID_PATTERN = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const ROUTE_MARKERS = new Set(['movie', 'episode', 'other', 'video', 'detail', 'item', 'play']);
@@ -74,4 +76,37 @@ export function extractItemGuidFromUrl(value: string): string | null {
 export function isItemGuid(value: string | null | undefined): value is string {
     const candidate = normalizeCandidate(value);
     return candidate !== null && (GUID_PATTERN.test(candidate) || UUID_PATTERN.test(candidate));
+}
+
+export interface PlayerRouteTarget {
+    itemGuid: string;
+}
+
+/**
+ * 解析播放器路由（`<basename>/video/<guid>`）。
+ *
+ * 播放按钮的结构、文案与图标会随 NAS 端改版变化，但跳转目标始终是这条路由，
+ * 因此以路由为准判断"即将播放"，并直接使用前端已经解析好的播放项标识。
+ */
+export function parsePlayerRoute(value: string, base?: string): PlayerRouteTarget | null {
+    let url: URL;
+    try {
+        url = new URL(value, base ?? 'http://fntv.local');
+    } catch {
+        return null;
+    }
+
+    const segments = url.pathname
+        .split('/')
+        .map(normalizeCandidate)
+        .filter((segment): segment is string => Boolean(segment));
+
+    const markerIndex = segments
+        .map((segment) => segment.toLowerCase())
+        .lastIndexOf(PLAYER_ROUTE_SEGMENT);
+
+    if (markerIndex < 0 || markerIndex === segments.length - 1) return null;
+
+    const itemGuid = segments[markerIndex + 1];
+    return isItemGuid(itemGuid) ? { itemGuid } : null;
 }
