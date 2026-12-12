@@ -1,6 +1,10 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { extractItemGuidFromUrl, isItemGuid } = require('../dest/preload/core/playTarget.js');
+const {
+    extractItemGuidFromUrl,
+    isItemGuid,
+    parsePlayerRoute,
+} = require('../dest/preload/core/playTarget.js');
 
 const GUID = '0123456789abcdef0123456789abcdef';
 
@@ -24,4 +28,18 @@ test('supports prefixed and UUID identifiers without accepting unrelated pages',
     assert.equal(extractItemGuidFromUrl('https://nas.local/v/library'), null);
     assert.equal(isItemGuid(prefixed), true);
     assert.equal(isItemGuid('library'), false);
+});
+
+test('parses the player route with or without a basename prefix', () => {
+    assert.deepEqual(parsePlayerRoute(`/v/video/${GUID}`), { itemGuid: GUID });
+    assert.deepEqual(parsePlayerRoute(`/video/${GUID}?media_guid=${GUID}`), { itemGuid: GUID });
+    assert.deepEqual(parsePlayerRoute(`https://nas.local/v/video/${GUID}`), { itemGuid: GUID });
+    assert.deepEqual(parsePlayerRoute(`/v/video/${GUID}`, 'https://nas.local/v/tv/season/abc'), { itemGuid: GUID });
+});
+
+test('ignores routes that are not the player route', () => {
+    assert.equal(parsePlayerRoute(`/v/movie/${GUID}`), null);
+    assert.equal(parsePlayerRoute('/v/video'), null);
+    assert.equal(parsePlayerRoute('/v/video/not-a-guid'), null);
+    assert.equal(parsePlayerRoute(''), null);
 });

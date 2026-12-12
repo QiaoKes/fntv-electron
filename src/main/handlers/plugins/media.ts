@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, IpcMainEvent } from 'electron';
+import { app, BrowserWindow, dialog, IpcMainEvent, IpcMainInvokeEvent } from 'electron';
 import * as ply from '../../../modules/players';
 import * as fn from '../../../modules/fn_api/api';
 import * as fnConfig from '../../../modules/fn_config/config';
@@ -24,6 +24,11 @@ import { getAccessCookieHeader } from '../../../modules/fn_api/accessGrant';
 interface PlayRequest {
     id: string;
     sourceIndex: number; // 可选，播放源
+}
+
+interface PlayTakeoverResult {
+    /** MPV 是否已接管播放；为 false 时渲染进程回退到飞牛自带播放器 */
+    handled: boolean;
 }
 
 // 全局播放器实例引用
@@ -239,7 +244,50 @@ async function handlePlayMovie(_event: IpcMainEvent, request: PlayRequest): Prom
     }
 }
 
-async function startPlayback({ id, sourceIndex }: PlayRequest): Promise<void> {
+// 处理播放器路由接管请求：渲染进程已拦截跳转，等待 MPV 是否真正开始播放
+async function handlePlayMovieTakeover(event: IpcMainInvokeEvent, request: unknown): Promise<PlayTakeoverResult> {
+    const mainWindow = getMainWindow();
+    if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents) {
+        log.warn('忽略非主窗口发起的 MPV 接管请求');
+        return { handled: false };
+    }
+
+    const playRequest = parsePlayRequest(request);
+    if (!playRequest) {
+        log.warn('忽略无效的 MPV 接管请求');
+        return { handled: false };
+    }
+
+    if (playbackStarting || currentPlayer?.isPlaying()) {
+        log.warn('播放器正在启动或播放，忽略重复播放请求');
+        // 已有 MPV 在播放，不能再回退到内置播放器
+        return { handled: true };
+    }
+
+    playbackStarting = true;
+    try {
+        return { handled: await startPlayback(playRequest) };
+    } catch (error) {
+        log.error('MPV 接管播放失败:', error);
+        return { handled: false };
+    } finally {
+        playbackStarting = false;
+    }
+}
+
+function parsePlayRequest(request: unknown): PlayRequest | null {
+    if (!request || typeof request !== 'object') return null;
+
+    const { id, sourceIndex } = request as Partial<PlayRequest>;
+    if (typeof id !== 'string' || id.length === 0 || id.length > 128) return null;
+
+    return {
+        id,
+        sourceIndex: Number.isInteger(sourceIndex) && (sourceIndex as number) > 0 ? (sourceIndex as number) : 0,
+    };
+}
+
+async function startPlayback({ id, sourceIndex }: PlayRequest): Promise<boolean> {
     log.info('Play movie event received id:', id, ' index:', sourceIndex);
 
     const config = fnConfig.readConfig();
@@ -253,7 +301,7 @@ async function startPlayback({ id, sourceIndex }: PlayRequest): Promise<void> {
     const response = await fnapi.getPlayInfo(id);
     if (!response.success || !response.data) {
         log.error('获取播放信息失败:', response ? response.message : '未知错误');
-        return;
+        return false;
     }
 
     log.info('获取播放信息成功:', {
@@ -272,7 +320,7 @@ async function startPlayback({ id, sourceIndex }: PlayRequest): Promise<void> {
         const episodeList = await fnapi.getEpisodeList(parentGuid);
         if (!episodeList.success || !episodeList.data) {
             log.error('获取剧集列表失败:', episodeList ? episodeList.message : '未知错误');
-            return;
+            return false;
         }
 
         for (const episode of episodeList.data) {
@@ -293,7 +341,7 @@ async function startPlayback({ id, sourceIndex }: PlayRequest): Promise<void> {
         const mediaList = await fnapi.getItemList(req);
         if (!mediaList.success || !mediaList.data || !mediaList.data.list) {
             log.error('获取媒体列表失败:', mediaList ? mediaList.message : '未知错误');
-            return;
+            return false;
         }
         log.info(`获取媒体列表成功，共 ${mediaList.data.list.length} 项`);
 
@@ -311,7 +359,7 @@ async function startPlayback({ id, sourceIndex }: PlayRequest): Promise<void> {
 
     if (playList.length === 0) {
         log.warn('播放列表为空');
-        return;
+        return false;
     }
 
     // 寻找当前播放的媒体在数组中的位置
@@ -350,7 +398,7 @@ async function startPlayback({ id, sourceIndex }: PlayRequest): Promise<void> {
     const playerPath = getMpvPlayerPath();
     if (!playerPath) {
         log.error('无法找到MPV播放器路径');
-        return;
+        return false;
     }
 
     const mpvArgs = [
@@ -386,8 +434,10 @@ async function startPlayback({ id, sourceIndex }: PlayRequest): Promise<void> {
     const started = await player.playList(playList, currentIndex);
     if (!started && currentPlayer === player) {
         currentPlayer = null;
-        return;
+        return false;
     }
+
+    return true;
 }
 
 // 处理当前播放的媒体信息
@@ -440,6 +490,7 @@ function init(): void {
     }
 
     registerHandler('play-movie', handlePlayMovie);
+    registerHandler('play-movie-takeover', handlePlayMovieTakeover, { useHandle: true });
     registerAppHook('beforeQuit', handleBeforeQuit);
 }
 

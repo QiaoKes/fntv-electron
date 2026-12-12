@@ -9,6 +9,7 @@ export interface PlayButtonConfig {
 
 const ITEM_ATTRIBUTES = ['data-item-guid', 'data-item_guid', 'data-guid', 'data-id'];
 let configPromise: Promise<PlayButtonConfig> | null = null;
+let resolvedConfig: PlayButtonConfig | null = null;
 
 export function getPlayButtonConfig(): Promise<PlayButtonConfig> {
     if (configPromise) return configPromise;
@@ -16,15 +17,16 @@ export function getPlayButtonConfig(): Promise<PlayButtonConfig> {
     configPromise = new Promise((resolve) => {
         const timeout = setTimeout(() => {
             ipcRenderer.off('play-button-config-info', handler);
+            resolvedConfig = { hideOriginalPlayButton: true };
             resolve({ hideOriginalPlayButton: true });
         }, 2000);
 
         const handler = (_event: Electron.IpcRendererEvent, data?: Partial<PlayButtonConfig>) => {
             clearTimeout(timeout);
             ipcRenderer.off('play-button-config-info', handler);
-            resolve({
-                hideOriginalPlayButton: isMpvPlaybackEnabled(data?.hideOriginalPlayButton),
-            });
+            const hideOriginalPlayButton = isMpvPlaybackEnabled(data?.hideOriginalPlayButton);
+            resolvedConfig = { hideOriginalPlayButton };
+            resolve({ hideOriginalPlayButton });
         };
 
         ipcRenderer.once('play-button-config-info', handler);
@@ -32,6 +34,14 @@ export function getPlayButtonConfig(): Promise<PlayButtonConfig> {
     });
 
     return configPromise;
+}
+
+/**
+ * 同步读取"使用 MPV 播放"开关。
+ * 配置尚未返回时按未启用处理，避免在用户选择网页播放时误接管。
+ */
+export function isMpvTakeoverEnabled(): boolean {
+    return resolvedConfig?.hideOriginalPlayButton === true;
 }
 
 function readGuidAttribute(element: Element): string | null {
